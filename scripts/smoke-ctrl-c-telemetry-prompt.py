@@ -17,6 +17,7 @@ if pid == 0:
     os.chdir(ROOT)
     os.environ["HOME"] = HOME
     os.environ["USERPROFILE"] = HOME
+    os.environ["GAC_NO_UPDATE_CHECK"] = "1"
     os.environ["TERM"] = os.environ.get("TERM", "xterm-256color")
     node = shutil.which("node") or "node"
     os.execlp(node, node, "bin/gac.js", "commit")

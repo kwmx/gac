@@ -160,4 +160,5 @@ test("parseArgs recognizes help and version", () => {
   assert.equal(parse("-h").flags.help, true);
   assert.equal(parse("--version").flags.version, true);
   assert.equal(parse("-V").flags.version, true);
+  assert.equal(parse("-v").flags.version, true);
 });

@@ -21,6 +21,7 @@ const {
   redactConfig,
   redactApiKey,
   isSecretConfigKey,
+  resolveApiKey,
 } = await import("../src/config.js");
 
 const SENTINEL = "SUPER_SECRET_API_KEY_DO_NOT_PRINT";
@@ -135,3 +136,33 @@ test(
     assert.equal(fs.statSync(configPath).mode & 0o777, 0o600);
   }
 );
+
+test("resolveApiKey: GAC_API_KEY overrides the config file", () => {
+  assert.deepEqual(resolveApiKey({ apiKey: "file-key" }, { GAC_API_KEY: "env-key" }), {
+    key: "env-key",
+    source: "GAC_API_KEY",
+  });
+  assert.deepEqual(resolveApiKey({ apiKey: "file-key" }, {}), { key: "file-key", source: "config" });
+  assert.deepEqual(resolveApiKey({ apiKey: "" }, {}), { key: "", source: null });
+});
+
+test("resolveApiKey: OPENAI_API_KEY is only used for api.openai.com", () => {
+  const env = { OPENAI_API_KEY: "sk-openai" };
+  assert.deepEqual(resolveApiKey({ apiKey: "", baseUrl: "https://api.openai.com" }, env), {
+    key: "sk-openai",
+    source: "OPENAI_API_KEY",
+  });
+  assert.equal(resolveApiKey({ apiKey: "", baseUrl: "http://localhost:4891" }, env).key, "");
+  assert.equal(resolveApiKey({ apiKey: "", baseUrl: "https://api.openai.com.evil.example" }, env).key, "");
+  assert.equal(resolveApiKey({ apiKey: "", baseUrl: "not a url" }, env).key, "");
+  // A key in the config file wins over the generic OpenAI variable.
+  assert.equal(resolveApiKey({ apiKey: "file", baseUrl: "https://api.openai.com" }, env).key, "file");
+});
+
+test("an environment API key is never written to the config file", () => {
+  const before = loadConfig();
+  const config = { ...before, apiKey: resolveApiKey(before, { GAC_API_KEY: SENTINEL }).key };
+  assert.equal(config.apiKey, SENTINEL);
+  setConfigValue("temperature", "0.3");
+  assert.ok(!fs.readFileSync(getConfigPath(), "utf8").includes(SENTINEL));
+});
