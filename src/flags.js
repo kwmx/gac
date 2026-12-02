@@ -7,14 +7,26 @@ import { ATTRIBUTION } from "./telemetry/contract.js";
 const { terminal: term } = terminalKit;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export function getVersion() {
+function readPackageJson() {
   try {
-    const raw = fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8");
-    const pkg = JSON.parse(raw);
-    return pkg.version || "unknown";
+    return JSON.parse(fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8"));
   } catch (err) {
-    return "unknown";
+    return {};
   }
+}
+
+export function getVersion() {
+  return readPackageJson().version || "unknown";
+}
+
+export function getPackageName() {
+  return readPackageJson().name || "@alhisan/gac";
+}
+
+// The Node.js range this release supports (package.json engines.node), or null.
+export function getNodeEngineRange() {
+  const engines = readPackageJson().engines;
+  return (engines && engines.node) || null;
 }
 
 const BOOLEAN_FLAGS = {
@@ -31,6 +43,7 @@ const BOOLEAN_FLAGS = {
   "-h": "help",
   "--help": "help",
   "-V": "version",
+  "-v": "version",
   "--version": "version",
 };
 
@@ -165,7 +178,7 @@ export function printHelp() {
   term(`  --export <path>         Runbook: write commands to a script instead of running\n`);
   term(`  --no-render             Disable markdown rendering\n`);
   term(`  --debug-render          Show both rendered and raw output\n`);
-  term(`  -V, --version           Show version\n`);
+  term(`  -v, -V, --version       Show version\n`);
   term(`  -h, --help              Show this help message\n`);
   term(`\n`);
   term(`Piped input is used as context (or as the prompt itself):\n`);

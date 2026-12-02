@@ -30,7 +30,8 @@ const childSource = (argv) => `
   const { runCli } = await import(${JSON.stringify(cliUrl)});
   await runCli(${JSON.stringify(['node', 'gac', ...argv])}, {
     telemetryFetch: async () => { throw new Error('Telemetry network disabled in PTY test'); },
-    spawnBackgroundFlush: () => { process.stdout.write('PTY_BACKGROUND_STUB\\n'); }
+    spawnBackgroundFlush: () => { process.stdout.write('PTY_BACKGROUND_STUB\\n'); },
+    spawnUpdateCheck: () => {}
   });
 `;
 

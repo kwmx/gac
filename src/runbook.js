@@ -8,6 +8,7 @@ import { fileURLToPath } from "url";
 import { chatCompletion } from "./gpt4all.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { buildRunbookContext } from "./sysinfo.js";
+import { findDestructiveCommand } from "./commandguard.js";
 import { promptInputLine, promptKeyAction } from "./tui.js";
 import { attachInputToPrompt, formatFileContexts, truncateForContext } from "./input.js";
 import {
@@ -53,6 +54,10 @@ export function loadBlockedCommands() {
 
 export function findBlockedCommand(command, blockedList) {
   const raw = String(command || "");
+  // Structural check first: it catches flag reorderings, long options,
+  // wrappers (sudo, env, bash -c) and path spellings the regex list misses.
+  const structural = findDestructiveCommand(raw);
+  if (structural) return structural;
   const normalized = normalizeCommandText(raw);
   return blockedList.find((entry) => {
     const patternText = String(entry.pattern || entry || "").trim();

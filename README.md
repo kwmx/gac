@@ -97,7 +97,7 @@ Command: npm install
 
 - `[e]` lets you edit the command before running it (fix paths, ports, placeholders).
 - `[s]` skips a step, `[q]` stops and prints the remaining plan.
-- Commands matching the blocklist (`blocked_commands.json`) cannot be run — only edited or skipped.
+- Destructive commands cannot be run — only edited or skipped. Two layers decide this: a structural check that reads the command's flags and targets (so `rm -fr /`, `rm -r -f ~`, `rm --recursive --force /`, `sudo rm -rf /*`, `bash -c "rm -rf /"`, `find / -delete` and recursive `chmod`/`chown` on system directories are all caught, through wrappers like `sudo`, `env` and `timeout`), plus the pattern list in `blocked_commands.json`. `gac fix` uses the same guard. It is a safety net for model-proposed commands, not a sandbox, so still read each step before running it.
 - When a step fails, gac offers `[r] ask the model for a fix` — the error output is sent back to the model and the corrected command re-enters the normal approval gate — alongside `[s] skip` and `[q] stop`.
 - Steps run in a persistent shell everywhere: your login shell on Linux/macOS, PowerShell on Windows — `cd` and environment variables persist across steps on both.
 
@@ -137,7 +137,7 @@ Flags (place them before the prompt — once the prompt starts, tokens like `-f`
 - `--export <path>` runbook: write the plan to a script instead of running it.
 - `--no-render` disables markdown styling for that run.
 - `--debug-render` prints the raw model output after the rendered response.
-- `-V, --version` show version.
+- `-v, -V, --version` show version.
 - `-h, --help` show help.
 
 ### Shell completions
@@ -279,7 +279,7 @@ gac config set detailedContext true
 - `baseUrl` (string): GPT4All server base, e.g. `http://localhost:4891`
 - `ollamaBaseUrl` (string): Ollama base, e.g. `http://localhost:11434`
 - `codexBaseUrl` (string): Codex backend base (default `https://chatgpt.com/backend-api/codex`)
-- `apiKey` (string): API key for OpenAI-compatible services (empty for local servers; not used by `codex`)
+- `apiKey` (string): API key for OpenAI-compatible services (empty for local servers; not used by `codex`). To keep the key out of the file, set `GAC_API_KEY` in your environment instead; it overrides `apiKey`. `OPENAI_API_KEY` is also used, but only when `apiKey` is empty and `baseUrl` is `https://api.openai.com`, so a key exported for other tools is never sent to a local or third-party server. `gac auth status` shows which source is in use.
 - `model` (string): model ID from `/v1/models` (used by `openai` and `ollama`)
 - `codexModel` (string): model used when `provider` is `codex` (default `gpt-5.6-sol`; run `gac models` for the current list your plan supports)
 - `codexClientVersion` (`null` or string): Codex CLI version gac reports when fetching the model catalog. `null` (default) claims an always-ahead version so new model generations surface automatically; set a real `"x.y.z"` only if the backend ever needs one
@@ -293,6 +293,7 @@ gac config set detailedContext true
 - `detailedContext` (boolean): when `true`, `suggest`/`explain` prompts include the current directory and `ls` output.
 - `renderMarkdown` (boolean)
 - `showThinking` (boolean, default `true`): stream the model's `<think>` reasoning as dim text while it thinks, then erase it and show only the answer. Automatically disabled when output is piped.
+- `updateCheck` (boolean, default `true`): once a day, a detached background process asks the npm registry for the latest gac version (a plain request for public package metadata; nothing about you or your usage is sent) and gac mentions a newer release on its next run, at most once a day. It never delays a command and only runs in an interactive terminal. Also turned off by `GAC_NO_UPDATE_CHECK=1`, `NO_UPDATE_NOTIFIER=1`, `DO_NOT_TRACK=1` or `CI`. The result is cached in `~/.gac/update-check.json`.
 
 ### Markdown styling
 
@@ -351,6 +352,8 @@ Example:
 ```
 
 ## Troubleshooting
+
+If gac prints `Warning: gac X requires Node.js ...`, upgrade Node.js. On an unsupported Node.js release, `npm i -g @alhisan/gac` silently installs the newest gac version that still supports it instead of the latest one. Set `GAC_SKIP_NODE_CHECK=1` to hide the warning.
 
 If you see connection errors, verify the server is reachable:
 

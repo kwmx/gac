@@ -10,12 +10,20 @@ import {
   redactConfig,
   redactApiKey,
   isSecretConfigKey,
+  resolveApiKey,
 } from "./config.js";
 import { loginCodex, logoutCodex, codexAuthStatus } from "./codexauth.js";
 import { maskApiKey } from "./configtui.js";
 import { createMarkdownRenderer } from "./markdown.js";
 import { runChat } from "./chat.js";
-import { parseArgs, printHelp, getVersion } from "./flags.js";
+import {
+  parseArgs,
+  printHelp,
+  getVersion,
+  getPackageName,
+  getNodeEngineRange,
+} from "./flags.js";
+import { nodeVersionWarning, runUpdateCheck } from "./versioncheck.js";
 import {
   buildSystemPrompt,
   normalizeDefaultAction,
@@ -224,7 +232,9 @@ function printAuthStatus(config) {
   const status = codexAuthStatus();
   term(`Provider: ${config.provider}\n`);
   if (config.provider !== "codex") {
-    term(`API key: ${maskApiKey(config.apiKey)}\n`);
+    const { source } = resolveApiKey(loadConfig(), process.env);
+    const from = source === "GAC_API_KEY" || source === "OPENAI_API_KEY" ? ` (from ${source})` : "";
+    term(`API key: ${maskApiKey(config.apiKey)}${from}\n`);
   }
   if (!status.signedIn) {
     term("ChatGPT (Codex): not signed in. Run `gac auth login`.\n");
@@ -414,6 +424,16 @@ export async function runCli(argv, cliDeps = {}) {
   const outTty = Boolean(process.stdout.isTTY);
   const interactive = inTty && outTty;
   const version = getVersion();
+  const env = cliDeps.env || process.env;
+  const nodeVersion = cliDeps.nodeVersion || process.versions.node;
+  const nodeWarning = nodeVersionWarning({
+    appVersion: version,
+    nodeVersion,
+    range: getNodeEngineRange(),
+    env,
+  });
+  // stderr, so piped stdout stays clean.
+  if (nodeWarning) process.stderr.write(nodeWarning);
   const invocationId = cliDeps.invocationId || randomUUID();
   // Detached telemetry flush, injectable so tests never spawn a real process.
   const backgroundFlush = cliDeps.spawnBackgroundFlush || spawnBackgroundFlush;
@@ -448,6 +468,7 @@ export async function runCli(argv, cliDeps = {}) {
   }
 
   const config = loadConfig();
+  config.apiKey = resolveApiKey(config, env).key;
   if (flags.noRender) config.renderMarkdown = false;
   if (flags.debugRender) config.debugRender = true;
   if (flags.detailedSuggest) config.detailedSuggest = true;
@@ -459,6 +480,18 @@ export async function runCli(argv, cliDeps = {}) {
     config.renderMarkdown = false;
     config.showThinking = false;
   }
+
+  runUpdateCheck({
+    appVersion: version,
+    nodeVersion,
+    packageName: getPackageName(),
+    env,
+    config,
+    interactive,
+    homeDir: cliDeps.homeDir,
+    write: (text) => process.stderr.write(text),
+    spawn: cliDeps.spawnUpdateCheck,
+  });
 
   let fileContexts = [];
   if (flags.files.length) {

@@ -36,6 +36,9 @@ const DEFAULT_CONFIG = {
   detailedSuggest: false,
   detailedContext: false,
   showThinking: true,
+  // Check the npm registry once a day (in a detached background process) and
+  // mention newer releases. Also off with GAC_NO_UPDATE_CHECK, CI or DO_NOT_TRACK.
+  updateCheck: true,
   markdownStyles: {
     headerStyles: ["bold"],
     headerStylesByLevel: {
@@ -149,6 +152,28 @@ export function redactConfig(config) {
     if (isSecretConfigKey(key)) redacted[key] = redactApiKey(redacted[key]);
   }
   return redacted;
+}
+
+// The API key to send, and where it came from. GAC_API_KEY overrides the
+// config file. OPENAI_API_KEY is only a fallback for api.openai.com itself:
+// many shells export it for other tools, and sending it to whatever server
+// baseUrl points at (a local model, a proxy, another vendor) would leak it.
+// The result is applied to the in-memory config only and is never saved.
+export function resolveApiKey(config = {}, env = process.env) {
+  if (env.GAC_API_KEY) return { key: env.GAC_API_KEY, source: "GAC_API_KEY" };
+  if (config.apiKey) return { key: config.apiKey, source: "config" };
+  if (env.OPENAI_API_KEY && isOpenAiApiHost(config.baseUrl)) {
+    return { key: env.OPENAI_API_KEY, source: "OPENAI_API_KEY" };
+  }
+  return { key: "", source: null };
+}
+
+function isOpenAiApiHost(baseUrl) {
+  try {
+    return new URL(String(baseUrl)).hostname.toLowerCase() === "api.openai.com";
+  } catch (err) {
+    return false;
+  }
 }
 
 export function getConfigPath() {
